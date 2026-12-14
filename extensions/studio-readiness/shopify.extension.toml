@@ -1,0 +1,22 @@
+api_version = "2026-10"
+
+[[extensions]]
+type = "ui_extension"
+name = "Product Studio"
+handle = "studio-readiness"
+description = "Readiness, review state and a link into Bumpa Product Studio"
+
+  # Product page block: readiness per channel, top issues, review state.
+  [[extensions.targeting]]
+  target = "admin.product-details.block.render"
+  module = "./src/ProductBlock.tsx"
+
+  # "More actions" entry: summary plus a button that opens the Studio editor.
+  [[extensions.targeting]]
+  target = "admin.product-details.action.render"
+  module = "./src/ProductAction.tsx"
+
+  # Variant page block: issues for this variant only.
+  [[extensions.targeting]]
+  target = "admin.product-variant-details.block.render"
+  module = "./src/VariantBlock.tsx"

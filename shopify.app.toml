@@ -1,0 +1,55 @@
+# Bumpa Product Studio. Single-merchant custom app for Bumpa Built.
+# client_id and application_url are filled by `shopify app config link`
+# once the app record exists. Never point this config at production
+# (bumpabuilt.com) until the owner approves the production install.
+client_id = ""
+name = "Bumpa Product Studio"
+application_url = "https://example.invalid"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
+
+[access_scopes]
+# Verified against what the app actually calls (docs/discovery.md, "Scopes").
+# read_publications: live-impact check. Files: alt text and media placements.
+scopes = "read_products,write_products,read_metaobjects,read_metaobject_definitions,read_files,write_files,read_publications"
+
+[auth]
+redirect_urls = ["https://example.invalid/auth/callback"]
+
+[webhooks]
+api_version = "2026-10"
+
+  [[webhooks.subscriptions]]
+  topics = ["products/create", "products/update", "products/delete"]
+  uri = "/webhooks/products"
+
+  # Family, brand and division changes alter inherited values for many products.
+  # Shopify requires a metaobject type filter on metaobject topics.
+  [[webhooks.subscriptions]]
+  topics = ["metaobjects/update", "metaobjects/delete"]
+  uri = "/webhooks/metaobjects"
+  filter = "type:product_family"
+
+  [[webhooks.subscriptions]]
+  topics = ["metaobjects/update", "metaobjects/delete"]
+  uri = "/webhooks/metaobjects"
+  filter = "type:brand"
+
+  [[webhooks.subscriptions]]
+  topics = ["metaobjects/update", "metaobjects/delete"]
+  uri = "/webhooks/metaobjects"
+  filter = "type:division"
+
+  [[webhooks.subscriptions]]
+  topics = ["app/uninstalled"]
+  uri = "/webhooks/app/uninstalled"
+
+  [[webhooks.subscriptions]]
+  topics = ["app/scopes_update"]
+  uri = "/webhooks/app/scopes_update"
+
+[pos]
+embedded = false

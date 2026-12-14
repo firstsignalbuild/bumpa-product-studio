@@ -1,0 +1,316 @@
+// Bumpa Product Studio operational state. Shopify remains the product master;
+// nothing here duplicates product content except the minimal derived index.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
+  refreshToken        String?
+  refreshTokenExpires DateTime?
+
+  @@index([shop])
+}
+
+model StaffRole {
+  id        String   @id @default(cuid())
+  shop      String
+  userId    String
+  userName  String?
+  roles     String[]
+  grantedBy String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([shop, userId])
+}
+
+model AppSetting {
+  shop            String   @id
+  readOnly        Boolean  @default(false)
+  readOnlyReason  String?
+  wholesaleDocs   String[] @default(["sell_sheet"])
+  requirePackagingMedia Boolean @default(false)
+  requireDisplayMedia   Boolean @default(false)
+  cacheEndpoints  String[] @default([])
+  updatedAt       DateTime @updatedAt
+}
+
+model CatalogIndex {
+  shop             String
+  productId        String
+  title            String
+  handle           String
+  status           String
+  vendor           String
+  brandId          String?
+  brandName        String?
+  familyId         String?
+  divisionId       String?
+  collectionIds    String[] @default([])
+  collections      Json     @default("[]")
+  tags             String[] @default([])
+  variantCount     Int
+  thumbnailUrl     String?
+  mediaRequired    Int      @default(0)
+  mediaComplete    Int      @default(0)
+  firstIssue       String?
+  issueCount       Int      @default(0)
+  dtcScore         Float?
+  wholesaleScore   Float?
+  dtcBlockers      Int      @default(0)
+  wholesaleBlockers Int     @default(0)
+  dtcEligible      Boolean  @default(false)
+  wholesaleEnabled Boolean  @default(false)
+  missingPhotos    Boolean  @default(false)
+  missingContent   Boolean  @default(false)
+  variantIssues    Boolean  @default(false)
+  wholesaleIncomplete Boolean @default(false)
+  searchText       String
+  shopifyUpdatedAt DateTime
+  indexedAt        DateTime @default(now())
+  /// True when a webhook announced a change that has not been refetched yet.
+  stale            Boolean  @default(false)
+
+  @@id([shop, productId])
+  @@index([shop, shopifyUpdatedAt])
+  @@index([shop, status])
+}
+
+model SkuIndex {
+  shop         String
+  variantId    String
+  normSku      String
+  productId    String
+  productTitle String
+  variantTitle String
+
+  @@id([shop, variantId])
+  @@index([shop, normSku])
+}
+
+model IndexState {
+  shop       String    @id
+  status     String    // idle | indexing | complete | failed
+  total      Int       @default(0)
+  done       Int       @default(0)
+  lastSyncAt DateTime?
+  message    String?
+  updatedAt  DateTime  @updatedAt
+}
+
+model ReviewItem {
+  id           String    @id @default(cuid())
+  shop         String
+  productId    String
+  channel      String
+  state        String
+  revision     Int       @default(0)
+  digest       String?
+  rulesVersion String?
+  changedFields String[] @default([])
+  submittedBy  String?
+  submittedAt  DateTime?
+  decidedBy    String?
+  decidedAt    DateTime?
+  reason       String?
+  updatedAt    DateTime  @updatedAt
+
+  events ReviewEvent[]
+
+  @@unique([shop, productId, channel])
+  @@index([shop, channel, state])
+}
+
+model ReviewEvent {
+  id        String     @id @default(cuid())
+  itemId    String
+  item      ReviewItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  actor     String
+  action    String
+  fromState String
+  toState   String
+  comment   String?
+  digest    String?
+  createdAt DateTime   @default(now())
+}
+
+model SafetyVerification {
+  shop                String
+  productId           String
+  reviewer            String
+  sourceReference     String
+  /// Internal evidence notes. Never written to Shopify, never sent to clients without safety.edit.
+  evidenceNote        String?
+  noWarningApplicable Boolean  @default(false)
+  verifiedAt          DateTime
+  updatedAt           DateTime @updatedAt
+
+  @@id([shop, productId])
+}
+
+model WarningEntry {
+  id         String   @id @default(cuid())
+  shop       String
+  code       String
+  text       String
+  approved   Boolean  @default(false)
+  approvedBy String?
+  createdAt  DateTime @default(now())
+
+  @@unique([shop, code])
+}
+
+model PlacementDraft {
+  shop      String
+  productId String
+  role      String
+  mediaId   String
+  position  Int
+  updatedAt DateTime @updatedAt
+
+  @@id([shop, productId, role, mediaId])
+}
+
+model PartnerDocument {
+  id         String   @id @default(cuid())
+  shop       String
+  productId  String
+  kind       String
+  filename   String
+  storageKey String
+  uploadedBy String
+  createdAt  DateTime @default(now())
+
+  @@index([shop, productId])
+}
+
+model WriteOperation {
+  id          String   @id @default(cuid())
+  shop        String
+  actor       String
+  productId   String?
+  kind        String   // save | bulk | restore
+  status      String   // running | saved | partial | failed | cancelled
+  steps       Json
+  results     Json     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([shop, createdAt])
+}
+
+model BulkJob {
+  id              String   @id @default(cuid())
+  shop            String
+  actor           String
+  actorName       String?
+  kind            String   // badge | series | wholesale_eligible | price
+  params          Json
+  status          String   // dry_run | queued | running | completed | partial | failed | cancelled
+  cancelRequested Boolean  @default(false)
+  total           Int
+  saved           Int      @default(0)
+  failed          Int      @default(0)
+  skipped         Int      @default(0)
+  conflicted      Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  targets BulkJobTarget[]
+
+  @@index([shop, status])
+}
+
+model BulkJobTarget {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       BulkJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  productId String
+  label     String
+  status    String   // pending | saved | failed | skipped | conflicted | excluded
+  message   String?
+  before    Json?
+  after     Json?
+  updatedAt DateTime @updatedAt
+
+  @@unique([jobId, productId])
+}
+
+model WebhookEvent {
+  id          String    @id
+  shop        String
+  topic       String
+  resourceId  String?
+  triggeredAt DateTime?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  result      String?
+
+  @@index([shop, resourceId])
+}
+
+model SyncQueue {
+  shop       String
+  productId  String
+  reason     String
+  notBefore  DateTime @default(now())
+  attempts   Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@id([shop, productId])
+}
+
+model PreviewCode {
+  codeHash  String    @id
+  shop      String
+  productId String
+  variantId String?
+  channel   String
+  userId    String
+  payload   Json
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model UsedNonce {
+  nonce     String   @id
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  shop          String
+  actor         String
+  resource      String
+  action        String
+  changedKeys   String[] @default([])
+  result        String
+  correlationId String
+  detail        Json?
+  createdAt     DateTime @default(now())
+
+  @@index([shop, createdAt])
+  @@index([shop, resource])
+}
