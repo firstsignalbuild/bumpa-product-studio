@@ -1,6 +1,8 @@
 # Character data contract for the headless storefront
 
 Read live from **bumpa-redirect-dev.myshopify.com** on 2026-12-18 (Admin API, read-only). Nothing has been written yet.
+Update 2026-12-18: the character fields below are now created on the dev store (optional in Shopify) and filled on Ace, Bean, Brambleberry, Ember and Frostbite Flurry. Test product: handle `bippits-characters-test` (unlisted, published to the Headless channel only).
+
 "PR 1" = fields that [PR 1](https://github.com/firstsignalbuild/bumpa-product-studio/pull/1) would add once Chris approves.
 
 ## 1. Metaobject `character`
@@ -44,10 +46,10 @@ All existing ones below have Storefront access **PUBLIC_READ**.
 | `custom.new_until` | date | exists | 0 | |
 | `custom.badges` / `badges_auto` / `badges_hidden` | list.single_line_text_field | exists | 3 / 0 / 0 | |
 | `custom.character_name`, `character_birthday`, `character_description`, `character_images`, `character_video` | per name | exists | 0 each | Older per-variant character fields, all empty. Superseded by the metaobject; storefront should not read them. |
-| `custom.size_dimension` | single_line_text_field | **missing** | — | Requested by storefront |
-| `custom.colorway` | single_line_text_field | **missing** | — | Requested by storefront |
-| `custom.edition_limit` | number_integer | **missing** | — | Requested by storefront |
-| `custom.distribution` | single_line_text_field | **missing** | — | Requested by storefront ("Retail Exclusive") |
+| `custom.size_dimension` | single_line_text_field | created 2026-12-18 | sample | For example `1.5"` |
+| `custom.colorway` | single_line_text_field | created 2026-12-18 | sample | Limited edition name; `Mint` on Ace core |
+| `custom.edition_limit` | number_integer (min 1) | created 2026-12-18 | sample | |
+| `custom.distribution` | single_line_text_field, choices `Standard`, `Retail Exclusive` | created 2026-12-18 | sample | |
 | `custom.release_date` | date | **missing** | — | See `launch_date` above |
 | `custom.retired` | boolean | **missing** | — | See `retire_date` above |
 
