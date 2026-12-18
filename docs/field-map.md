@@ -112,3 +112,27 @@ Nothing in this list has been created. Product: `short_pitch`, `benefits`, `badg
 - **Proposed choice lists** for new fields are drafts for approval: badge (New, Limited, Best seller, Back in stock), interaction (Squish, Stretch, Spin, Click, Articulate, Collect), picker style (Swatches, Character cards, Dropdown), display type (Countertop, Floor, Peg, Clip strip, None), media placement roles (hero, alternate, lifestyle, scale, detail, packaging).
 - **Wholesale visibility inside Studio:** users without wholesale access never receive any wholesale-tab value from the server, including the three fields that are storefront public today.
 - The provisioning plan is in [schema-dry-run.md](schema-dry-run.md).
+
+## 11. Character metaobject (added 2026-12-18)
+
+Type `character` (display name `name`, storefront public read, publishable). 195 active entries on the dev store, handles `friend-<name>`. Variants link to it through `custom.character` (metaobject_reference, 0 values today). Code: `app/lib/domain/character.ts`; provisioning: `npm run provision:character` (dry run first, `--apply` after approval).
+
+| Field | Key | Type | Required | Store today | Plan |
+|---|---|---|---|---|---|
+| Character ID | `character_id` | single line text, regex `^CH[0-9]{3,}$` | Yes | missing | Create. Studio also checks uniqueness. |
+| Family | `family` | single line text, choices = the 10 variant series | Yes | missing | Create. Storefront badge and hero color. |
+| Character name | `name` | single line text | Yes | exists, required, 195 filled | Reuse |
+| Animal type | `animal_type` | single line text | Yes | missing | Create |
+| Birthday month | `birth_month` | integer 1 to 12 | Yes | missing | Create, backfill from `birthday` |
+| Birthday day | `birth_day` | integer 1 to 31 | Yes | missing | Create, backfill from `birthday`. Studio rejects impossible dates (Feb 30). |
+| Personality | `personality` | list of single line text | Yes | missing | Create |
+| Short tagline | `tagline` | single line text | Yes | missing | Create |
+| Character story | `story` | multi-line text | Yes | exists ("My Story"), optional, 195 filled | Reuse |
+| Images | `images` | list of file references (image) | Yes | exists, 0 filled | Reuse. First image is the hero, the rest the gallery. The storefront reads `gallery` today and should read `images`. |
+| Character video | `video` | file reference (video) | No | exists, 0 filled | Reuse |
+| Friends | `friends` | list of metaobject references (character) | No | missing | Create. Storefront falls back to same-family matches when empty. |
+| Signature color | `signature_color` | color | No | missing | Create |
+
+- **Required fields are created optional in Shopify.** None of the 195 entries has values for the new keys, so required definitions would block editing them. Studio enforces required (`validateCharacter`). Flip to required in Shopify only after every entry is filled, as a separate approved step.
+- **`birthday` (text, "January 14") is kept.** It is filled on all 195 entries and may be what the storefront reads. `--backfill-birthdays` copies it into `birth_month`/`birth_day` without overwriting filled values. Retire `birthday` only after the storefront reads the new keys.
+- No existing field is renamed, retyped or deleted, so current storefront reads keep working.

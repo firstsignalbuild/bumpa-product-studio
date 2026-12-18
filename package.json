@@ -22,6 +22,7 @@
     "demo": "DEMO_MODE=1 react-router build && DEMO_MODE=1 react-router-serve ./build/server/index.js",
     "worker": "vite-node scripts/worker.ts",
     "provision": "vite-node scripts/provision-definitions.ts",
+    "provision:character": "vite-node scripts/provision-character.ts",
     "perf": "vite-node scripts/perf-demo.ts"
   },
   "type": "module",
