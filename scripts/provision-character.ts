@@ -66,7 +66,7 @@ async function main() {
   if (plan.studioOnlyRequired.length) console.log(`\nRequired in Studio, not yet in Shopify: ${plan.studioOnlyRequired.join(", ")}`);
 
   if (apply && def && plan.create.length) {
-    const data = await request(UPDATE_DEF, { id: def.id, definition: { fieldDefinitions: characterDefinitionOperations(plan) } });
+    const data = await request(UPDATE_DEF, { id: def.id, definition: { fieldDefinitions: characterDefinitionOperations(plan, def.id) } });
     const errs = data.metaobjectDefinitionUpdate.userErrors;
     console.log(errs.length ? `  update failed: ${JSON.stringify(errs)}` : `  created ${plan.create.length} field(s).`);
     if (errs.length) process.exit(1);

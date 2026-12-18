@@ -5,7 +5,8 @@
 // "January 14"), story, video, images. Variants point at it through
 // custom.character (no values yet).
 //
-// The target shape below is what Bumpa Built asked for on 2026-12-18. The plan
+// The target shape below merges what Bumpa Built asked for on 2026-12-18 with
+// what the headless storefront reads (family, images as gallery, friends). The plan
 // is additive: existing fields are reused when their type matches, new keys are
 // created, nothing is retyped or deleted. New fields are created OPTIONAL in
 // Shopify so the 195 existing entries stay valid and editable; Studio enforces
@@ -19,6 +20,7 @@ export type CharacterFieldType =
   | "list.single_line_text_field"
   | "file_reference"
   | "list.file_reference"
+  | "list.metaobject_reference"
   | "color";
 
 export interface CharacterFieldDef {
@@ -34,27 +36,31 @@ export interface CharacterFieldDef {
 
 export const CHARACTER_TYPE = "character";
 
+/** Same values as the variant series list (custom.category) on the dev store. */
+export const CHARACTER_FAMILIES = ["Dinosaurs", "Farm", "Pets", "Ocean", "Wild", "Fantasy", "Bugs", "Reptiles & Amphibians", "Novelty", "Holiday"];
+
 export const CHARACTER_FIELDS: CharacterFieldDef[] = [
   { key: "character_id", name: "Character ID", type: "single_line_text_field", required: true, example: "CH001", validations: [{ name: "regex", value: "^CH[0-9]{3,}$" }], help: "CH followed by at least three digits. Must be unique across characters." },
   { key: "name", name: "Name", type: "single_line_text_field", required: true, example: "Pip" },
+  { key: "family", name: "Family", type: "single_line_text_field", required: true, example: "Ocean", validations: [{ name: "choices", value: JSON.stringify(CHARACTER_FAMILIES) }], help: "Same list as the variant series (custom.category). Drives the storefront badge and hero color." },
   { key: "animal_type", name: "Animal type", type: "single_line_text_field", required: true, example: "Axolotl" },
   { key: "birth_month", name: "Birthday month", type: "number_integer", required: true, example: "1", validations: [{ name: "min", value: "1" }, { name: "max", value: "12" }] },
   { key: "birth_day", name: "Birthday day", type: "number_integer", required: true, example: "14", validations: [{ name: "min", value: "1" }, { name: "max", value: "31" }] },
   { key: "personality", name: "Personality", type: "list.single_line_text_field", required: true, example: "Curious, Goofy" },
   { key: "tagline", name: "Short tagline", type: "single_line_text_field", required: true, example: "Always smiling. Usually up to something." },
   { key: "story", name: "Character story", type: "multi_line_text_field", required: true, example: "Pip loves exploring underwater caves..." },
-  { key: "image", name: "Character image", type: "file_reference", required: true, example: "pip.webp", validations: [{ name: "file_type_options", value: JSON.stringify(["Image"]) }] },
+  { key: "images", name: "Images", type: "list.file_reference", required: true, example: "pip.webp, pip-2.webp", validations: [{ name: "file_type_options", value: JSON.stringify(["Image"]) }], help: "The first image is the hero photo; the rest form the gallery." },
   { key: "video", name: "Character video", type: "file_reference", required: false, example: "pip.mp4", validations: [{ name: "file_type_options", value: JSON.stringify(["Video"]) }] },
+  { key: "friends", name: "Friends", type: "list.metaobject_reference", required: false, example: "Bao, Bluebell", help: "Hand-picked characters. The storefront falls back to same-family matches when empty." },
   { key: "signature_color", name: "Signature color", type: "color", required: false, example: "#72E5DA" },
 ];
 
 /**
  * Store fields kept as they are. `birthday` is populated on every entry and is
  * what the storefront can read today; it stays until readers move to
- * birth_month/birth_day. `images` is an empty gallery list, kept alongside the
- * single primary `image`.
+ * birth_month/birth_day.
  */
-export const CHARACTER_LEGACY_KEYS = ["birthday", "images"] as const;
+export const CHARACTER_LEGACY_KEYS = ["birthday"] as const;
 
 export interface StoreFieldDef {
   key: string;
@@ -97,7 +103,7 @@ export function characterPlan(store: StoreFieldDef[] | null): CharacterPlan {
 }
 
 /** Input for metaobjectDefinitionUpdate: create-only operations, never update or delete. */
-export function characterDefinitionOperations(plan: CharacterPlan) {
+export function characterDefinitionOperations(plan: CharacterPlan, characterDefinitionId: string) {
   return plan.create.map((f) => ({
     create: {
       key: f.key,
@@ -106,7 +112,10 @@ export function characterDefinitionOperations(plan: CharacterPlan) {
       // Optional in Shopify so existing entries stay saveable. Studio enforces required.
       required: false,
       ...(f.help ? { description: f.help } : {}),
-      validations: f.validations ?? [],
+      validations:
+        f.type === "list.metaobject_reference"
+          ? [{ name: "metaobject_definition_id", value: characterDefinitionId }]
+          : (f.validations ?? []),
     },
   }));
 }
@@ -144,7 +153,7 @@ export function validateCharacter(values: CharacterValues, otherIds: Iterable<st
   const has = (k: string) => {
     const v = values[k];
     if (v == null || v.trim() === "") return false;
-    if (k === "personality") {
+    if (k === "personality" || k === "images" || k === "friends") {
       try {
         const list = JSON.parse(v);
         return Array.isArray(list) && list.some((x) => typeof x === "string" && x.trim() !== "");
@@ -167,6 +176,8 @@ export function validateCharacter(values: CharacterValues, otherIds: Iterable<st
     const day = Number(values.birth_day);
     if (!isValidBirthday(month, day)) problems.push("Birthday month and day are not a real date.");
   }
+  const fam = values.family?.trim();
+  if (fam && !CHARACTER_FAMILIES.includes(fam)) problems.push(`Family must be one of: ${CHARACTER_FAMILIES.join(", ")}.`);
   const color = values.signature_color?.trim();
   if (color && !/^#[0-9A-Fa-f]{6}$/.test(color)) problems.push("Signature color must be a hex color such as #72E5DA.");
   return problems;

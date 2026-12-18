@@ -120,6 +120,7 @@ Type `character` (display name `name`, storefront public read, publishable). 195
 | Field | Key | Type | Required | Store today | Plan |
 |---|---|---|---|---|---|
 | Character ID | `character_id` | single line text, regex `^CH[0-9]{3,}$` | Yes | missing | Create. Studio also checks uniqueness. |
+| Family | `family` | single line text, choices = the 10 variant series | Yes | missing | Create. Storefront badge and hero color. |
 | Character name | `name` | single line text | Yes | exists, required, 195 filled | Reuse |
 | Animal type | `animal_type` | single line text | Yes | missing | Create |
 | Birthday month | `birth_month` | integer 1 to 12 | Yes | missing | Create, backfill from `birthday` |
@@ -127,8 +128,9 @@ Type `character` (display name `name`, storefront public read, publishable). 195
 | Personality | `personality` | list of single line text | Yes | missing | Create |
 | Short tagline | `tagline` | single line text | Yes | missing | Create |
 | Character story | `story` | multi-line text | Yes | exists ("My Story"), optional, 195 filled | Reuse |
-| Character image | `image` | file reference (image) | Yes | missing | Create. The existing `images` list (0 values) stays as a gallery. |
+| Images | `images` | list of file references (image) | Yes | exists, 0 filled | Reuse. First image is the hero, the rest the gallery. The storefront reads `gallery` today and should read `images`. |
 | Character video | `video` | file reference (video) | No | exists, 0 filled | Reuse |
+| Friends | `friends` | list of metaobject references (character) | No | missing | Create. Storefront falls back to same-family matches when empty. |
 | Signature color | `signature_color` | color | No | missing | Create |
 
 - **Required fields are created optional in Shopify.** None of the 195 entries has values for the new keys, so required definitions would block editing them. Studio enforces required (`validateCharacter`). Flip to required in Shopify only after every entry is filled, as a separate approved step.

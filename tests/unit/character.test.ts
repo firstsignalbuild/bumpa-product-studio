@@ -26,23 +26,25 @@ const complete = {
   personality: JSON.stringify(["Curious", "Goofy"]),
   tagline: "Always smiling. Usually up to something.",
   story: "Pip loves exploring underwater caves...",
-  image: "gid://shopify/MediaImage/1",
+  family: "Reptiles & Amphibians",
+  images: JSON.stringify(["gid://shopify/MediaImage/1"]),
 };
 
 describe("character schema plan against the dev store", () => {
   const plan = characterPlan(STORE);
   it("reuses matching fields and creates only the missing keys", () => {
-    expect(plan.reuse.map((r) => r.key).sort()).toEqual(["name", "story", "video"]);
-    expect(plan.create.map((c) => c.key)).toEqual(["character_id", "animal_type", "birth_month", "birth_day", "personality", "tagline", "image", "signature_color"]);
+    expect(plan.reuse.map((r) => r.key).sort()).toEqual(["images", "name", "story", "video"]);
+    expect(plan.create.map((c) => c.key)).toEqual(["character_id", "family", "animal_type", "birth_month", "birth_day", "personality", "tagline", "friends", "signature_color"]);
     expect(plan.conflicts).toEqual([]);
   });
   it("never deletes or retypes legacy fields", () => {
-    const ops = characterDefinitionOperations(plan);
+    const ops = characterDefinitionOperations(plan, "gid://shopify/MetaobjectDefinition/44462014529");
     expect(ops.every((o) => Object.keys(o).join() === "create")).toBe(true);
     expect(ops.some((o) => ["birthday", "images"].includes(o.create.key))).toBe(false);
+    expect(ops.find((o) => o.create.key === "friends")!.create.validations).toEqual([{ name: "metaobject_definition_id", value: "gid://shopify/MetaobjectDefinition/44462014529" }]);
   });
   it("creates new fields optional in Shopify so existing entries stay saveable", () => {
-    expect(characterDefinitionOperations(plan).every((o) => o.create.required === false)).toBe(true);
+    expect(characterDefinitionOperations(plan, "x").every((o) => o.create.required === false)).toBe(true);
     expect(plan.studioOnlyRequired).toContain("story");
     expect(plan.studioOnlyRequired).toContain("character_id");
     expect(plan.studioOnlyRequired).not.toContain("video");
@@ -54,8 +56,8 @@ describe("character schema plan against the dev store", () => {
     expect(p.create.some((c) => c.key === "tagline")).toBe(false);
   });
   it("matches the requested field list", () => {
-    expect(CHARACTER_FIELDS.filter((f) => !f.required).map((f) => f.key)).toEqual(["video", "signature_color"]);
-    expect(CHARACTER_FIELDS).toHaveLength(11);
+    expect(CHARACTER_FIELDS.filter((f) => !f.required).map((f) => f.key)).toEqual(["video", "friends", "signature_color"]);
+    expect(CHARACTER_FIELDS).toHaveLength(13);
   });
 });
 
@@ -65,8 +67,8 @@ describe("character validation", () => {
   });
   it("lists every missing required field", () => {
     const p = validateCharacter({ name: "Pip" });
-    expect(p).toHaveLength(8);
-    expect(p).toContain("Character image is required.");
+    expect(p).toHaveLength(9);
+    expect(p).toContain("Images is required.");
   });
   it("rejects bad ids, duplicate ids, impossible dates and bad colors", () => {
     expect(validateCharacter({ ...complete, character_id: "C1" }).join()).toMatch(/CH followed/);
@@ -74,6 +76,7 @@ describe("character validation", () => {
     expect(validateCharacter({ ...complete, birth_month: "2", birth_day: "30" }).join()).toMatch(/not a real date/);
     expect(validateCharacter({ ...complete, signature_color: "teal" }).join()).toMatch(/hex color/);
     expect(validateCharacter({ ...complete, personality: "[]" })).toContain("Personality is required.");
+    expect(validateCharacter({ ...complete, family: "Space" }).join()).toMatch(/Family must be one of/);
   });
 });
 
