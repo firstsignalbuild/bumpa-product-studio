@@ -23,6 +23,8 @@ const mfSelection = (keys: string[]) =>
 export const PRODUCT_METAFIELD_KEYS = MF_PRODUCT_KEYS;
 export const VARIANT_METAFIELD_KEYS = MF_VARIANT_KEYS;
 
+const MEDIA_PAGE = `pageInfo { hasNextPage endCursor } nodes { id alt status mediaContentType preview { image { url } } }`;
+
 export const PRODUCT_QUERY = `#graphql
 query StudioProduct($id: ID!, $variantsAfter: String) {
   product(id: $id) {
@@ -32,7 +34,7 @@ query StudioProduct($id: ID!, $variantsAfter: String) {
     options { id name position }
     collections(first: 50) { nodes { id title ruleSet { appliedDisjunctively } } }
     resourcePublicationsV2(first: 25) { nodes { isPublished publication { id catalog { title } } } }
-    media(first: 100) { nodes { id alt status mediaContentType preview { image { url } } } }
+    media(first: 100) { ${MEDIA_PAGE} }
     ${mfSelection(MF_PRODUCT_KEYS)}
     variants(first: 100, after: $variantsAfter) {
       pageInfo { hasNextPage endCursor }
@@ -45,6 +47,12 @@ query StudioProduct($id: ID!, $variantsAfter: String) {
       }
     }
   }
+}`;
+
+/** Later media pages. PRODUCT_QUERY returns the first 100. */
+export const PRODUCT_MEDIA_QUERY = `#graphql
+query StudioProductMedia($id: ID!, $after: String) {
+  product(id: $id) { media(first: 100, after: $after) { ${MEDIA_PAGE} } }
 }`;
 
 export const CATALOG_PAGE_QUERY = `#graphql

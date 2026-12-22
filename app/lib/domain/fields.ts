@@ -115,6 +115,7 @@ export const FIELDS: FieldDef[] = [
   { id: "preferred_variant", label: "Preferred variant", owner: "product", source: mf("preferred_variant"), type: "variant_reference", status: "new", audience: "public", tab: "merchandising", consumers: ["PDP default selection"] },
 
   // 3. Variants
+  { id: "variant_image", label: "Main photo", owner: "variant", source: native("media[0]"), type: "file_reference", status: "native", audience: "public", tab: "variants", consumers: ["variant picker", "PDP gallery", "cart"], help: "Shopify attaches one image to a variant. Extra photos go in the gallery." },
   { id: "sku", label: "SKU", owner: "variant", source: native("sku"), type: "single_line_text_field", status: "native", audience: "public", tab: "variants", editCapability: "sku.edit", consumers: ["fulfilment", "B2B"] },
   { id: "barcode", label: "Barcode", owner: "variant", source: native("barcodes[0]"), type: "single_line_text_field", status: "native", audience: "public", tab: "variants", editCapability: "sku.edit", consumers: ["retail"], help: "Stored as text. Leading zeros are kept." },
   { id: "price", label: "Base price", owner: "variant", source: native("price"), type: "money", status: "native", audience: "public", tab: "variants", editCapability: "pricing.edit", consumers: ["PDP", "cart"], help: "Shop currency. Never changes compare-at or B2B prices." },
@@ -123,7 +124,7 @@ export const FIELDS: FieldDef[] = [
   { id: "design_theme", label: "Design theme", owner: "variant", source: mf("design_theme"), type: "single_line_text_field", status: "reuse", audience: "public", tab: "variants", readOnly: true, choices: ["Sports", "Animals", "Flowers", "Fun & Treats", "Letters & Numbers", "Symbols"], consumers: ["automated collections"], help: "Drives automated collections. Read-only in Studio." },
   { id: "display_rank", label: "Display rank", owner: "variant", source: mf("display_rank"), type: "number_integer", status: "new", audience: "public", tab: "variants", consumers: ["variant picker order"] },
   { id: "variant_launch_date", label: "Launch date", owner: "variant", source: mf("launch_date"), type: "date", status: "new", audience: "public", tab: "variants", consumers: ["New badge per character"] },
-  { id: "gallery", label: "Gallery", owner: "variant", source: mf("gallery"), type: "list.file_reference", status: "new", audience: "public", tab: "variants", consumers: ["PDP gallery per character"] },
+  { id: "gallery", label: "Extra photos", owner: "variant", source: mf("gallery"), type: "list.file_reference", status: "new", audience: "public", tab: "variants", consumers: ["PDP gallery per character"], help: "Ordered. The storefront shows the main photo first, then these." },
   { id: "collectible_number", label: "Collectible number", owner: "variant", source: mf("collectible_number"), type: "single_line_text_field", status: "new", audience: "public", tab: "variants", templates: ["bippits"], consumers: ["character card"], help: "Optional. Create only if Bumpa Built confirms it. Never invent values." },
   { id: "rarity", label: "Rarity", owner: "variant", source: mf("rarity"), type: "single_line_text_field", status: "new", audience: "public", tab: "variants", templates: ["bippits"], consumers: ["character card"], help: "Optional. Never invent rarity." },
 

@@ -217,6 +217,12 @@ function demoClient(store: DemoStore): AdminClient {
             v.price = String(input.price);
           }
           if (input.inventoryItem && "sku" in input.inventoryItem) v.sku = input.inventoryItem.sku || null;
+          if (input.mediaId) {
+            const m = next.media.find((x) => x.id === input.mediaId);
+            if (!m) return errors.push({ field: ["variants", String(i), "mediaId"], message: "Media does not exist on this product", code: "INVALID_INPUT" });
+            v.mediaId = m.id;
+            v.imageUrl = m.url;
+          }
           if (input.barcodes) v.barcodes = input.barcodes.map((b: any) => String(b.value));
         });
         // allowPartialUpdates=false: any error means nothing commits.

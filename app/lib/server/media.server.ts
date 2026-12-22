@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import prisma from "../../db.server";
 import { TransportError } from "../domain/executor";
+import { parseGallery } from "../domain/photos";
 import type { Gid } from "../domain/types";
 import { FILE_CREATE, FILE_REFERENCES, FILE_STATUS_QUERY, FILES_BY_NAME, STAGED_UPLOADS_CREATE } from "../shopify/operations";
 import { audit } from "./audit.server";
@@ -107,10 +108,20 @@ export async function attachUpload(ctx: StudioContext, productId: Gid, input: { 
   return res;
 }
 
-/** Remove this product's reference to a file. The file itself is never deleted. */
+/**
+ * Remove this product's reference to a file. The file itself is never deleted.
+ * A photo in a variant's gallery must leave the gallery first: the metafield
+ * would otherwise keep showing it on the storefront after it left the product.
+ */
 export async function detachMedia(ctx: StudioContext, productId: Gid, mediaId: Gid) {
   requireWritable(ctx);
   requireCap(ctx, "content.edit");
+  const product = await ctx.gateway.getProduct(productId);
+  const usedBy = (product?.variants ?? []).filter((v) => parseGallery(v.metafields.gallery).includes(mediaId)).map((v) => v.title);
+  if (usedBy.length) {
+    const names = usedBy.slice(0, 3).join(", ") + (usedBy.length > 3 ? ` and ${usedBy.length - 3} more` : "");
+    return { ok: false as const, error: `This photo is an extra photo on ${names}. Remove it there first (Variants tab, Photos column).` };
+  }
   const r = await ctx.gateway.client.request(FILE_REFERENCES, { files: [{ id: mediaId, referencesToRemove: [productId] }] });
   const errs = [...(r.errors ?? []), ...((r.data?.fileUpdate as { userErrors?: { message: string }[] } | undefined)?.userErrors ?? [])];
   await prisma.placementDraft.deleteMany({ where: { shop: ctx.shop, productId, mediaId } });

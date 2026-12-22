@@ -7,6 +7,7 @@
 //   STUDIO_ALLOWED_SHOPS=bumpa-redirect-dev.myshopify.com \
 //   npm run provision -- --shop=bumpa-redirect-dev.myshopify.com          # dry run
 //   npm run provision -- --shop=bumpa-redirect-dev.myshopify.com --apply  # writes
+// Limit either run to one definition with --only=<owner>.<key>, e.g. --only=variant.gallery
 
 import { FIELDS } from "../app/lib/domain/fields";
 import { liveGateway } from "../app/lib/server/liveGateway.server";
@@ -34,7 +35,10 @@ async function main() {
     console.log("\nConflicts (never auto-resolved):");
     for (const c of plan.conflicts) console.log(`  - ${c}`);
   }
-  console.log(`\n${plan.toCreate.length} definition(s) to create.`);
+  const only = arg("only");
+  const toCreate = only ? plan.toCreate.filter((d) => `${d.owner}.${d.key}` === only) : plan.toCreate;
+  if (only && !toCreate.length) throw new Error(`${only} is not in the list of definitions to create.`);
+  console.log(`\n${toCreate.length} definition(s) to create${only ? ` (limited to ${only})` : ""}.`);
   if (!apply) {
     console.log("Dry run only. Re-run with --apply after the owner approves the plan.");
     return;
@@ -43,7 +47,7 @@ async function main() {
   // Optional fields Bumpa Built has not confirmed are skipped unless asked for.
   const OPTIONAL = new Set(["collectible_number", "rarity"]);
   const includeOptional = arg("include-optional") === "true";
-  for (const d of plan.toCreate) {
+  for (const d of toCreate) {
     if (d.key === "variant_group") continue;
     if (OPTIONAL.has(d.key) && !includeOptional) {
       console.log(`  skipped ${d.owner}.custom.${d.key} (optional; pass --include-optional once confirmed)`);

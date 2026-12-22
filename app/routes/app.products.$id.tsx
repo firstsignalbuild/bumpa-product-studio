@@ -5,6 +5,8 @@ import prisma from "../db.server";
 import { FieldInput } from "../components/FieldInput";
 import { VariantGrid } from "../components/VariantGrid";
 import { PreviewPanel } from "../components/PreviewPanel";
+import { mediaCall, uploadImage } from "../components/mediaUpload";
+import { parseGallery } from "../lib/domain/photos";
 import { FIELD_BY_ID, fieldsForTab, type EditorTab, type FieldDef } from "../lib/domain/fields";
 import { CATEGORY_LABELS, type Readiness } from "../lib/domain/readiness";
 import { REVIEW_LABELS } from "../lib/domain/reviewLabels";
@@ -332,7 +334,10 @@ export default function ProductEditor() {
         if (!v) continue;
         if (c.fieldId === "sku") v.sku = c.after;
         else if (c.fieldId === "price") v.price = c.after ?? v.price;
-        else if (c.fieldId === "barcode") v.barcodes = [c.after ?? "", ...v.barcodes.slice(1)].filter(Boolean);
+        else if (c.fieldId === "variant_image") {
+          v.mediaId = c.after;
+          v.imageUrl = p.media.find((m) => m.id === c.after)?.url ?? null;
+        } else if (c.fieldId === "barcode") v.barcodes = [c.after ?? "", ...v.barcodes.slice(1)].filter(Boolean);
         else v.metafields[c.fieldId] = c.after;
       }
     }
@@ -444,7 +449,11 @@ export default function ProductEditor() {
                 rankProvisioned={provisioned.has("variant:display_rank")}
                 errors={[...variantErrors, ...serverErrors.filter((e) => e.ownerId && e.ownerId !== baseline.id)]}
                 duplicateRows={duplicateRows}
-                galleryCounts={{}}
+                productId={baseline.id}
+                media={baseline.media}
+                canPhotos={caps.has("content.edit")}
+                galleryProvisioned={provisioned.has("variant:gallery")}
+                onMediaChanged={() => revalidator.revalidate()}
                 focusVariantId={focusVariant}
               />
             )}
@@ -626,7 +635,7 @@ export default function ProductEditor() {
               {dialog.changes.length} change(s) across {new Set(dialog.changes.map((c) => c.ownerId)).size} record(s). Shopify updates the storefront as soon as each step saves. Studio review will not hold
               these back.
             </p>
-            <DiffTable changes={dialog.changes} />
+            <DiffTable changes={dialog.changes} media={baseline.media} />
           </div>
           <footer>
             <button type="button" onClick={() => setDialog(null)}>
@@ -668,9 +677,9 @@ export default function ProductEditor() {
                     <tr key={key}>
                       <td>{c.ownerLabel}</td>
                       <td>{FIELD_BY_ID[c.fieldId]?.label ?? c.fieldId}</td>
-                      <td>{c.baseline ?? "—"}</td>
-                      <td>{c.current ?? "—"}</td>
-                      <td>{c.proposed ?? "—"}</td>
+                      <td><ChangeValue fieldId={c.fieldId} value={c.baseline} media={baseline.media} empty="—" /></td>
+                      <td><ChangeValue fieldId={c.fieldId} value={c.current} media={baseline.media} empty="—" /></td>
+                      <td><ChangeValue fieldId={c.fieldId} value={c.proposed} media={baseline.media} empty="—" /></td>
                       <td>
                         <select aria-label={`Resolution for ${c.fieldId}`} value={resolutions[key] ?? ""} onChange={(e) => setResolutions((r) => ({ ...r, [key]: e.currentTarget.value as "keep_current" | "overwrite" }))}>
                           <option value="">Choose…</option>
@@ -757,7 +766,22 @@ function isProvisionedClient(f: FieldDef, keys: Set<string>) {
   return f.source.kind !== "metafield" || keys.has(`${f.owner}:${f.source.key}`);
 }
 
-function DiffTable({ changes }: { changes: DirtyChange[] }) {
+/** Photo fields hold Shopify file IDs, so show the photos instead. Other values show as text. */
+function ChangeValue({ fieldId, value, media, empty }: { fieldId: string; value: string | null; media: ProductRecord["media"]; empty: string }) {
+  if (value === null || (fieldId !== "variant_image" && fieldId !== "gallery")) return <>{value ?? empty}</>;
+  const ids = fieldId === "gallery" ? parseGallery(value) : [value];
+  return (
+    <span className="studio-photo-values">
+      {ids.map((id) => {
+        const m = media.find((x) => x.id === id);
+        return m?.url ? <img key={id} className="studio-thumb" src={m.url} alt={m.alt ?? ""} /> : null;
+      })}
+      <span>{ids.length === 1 ? "1 photo" : `${ids.length} photos`}</span>
+    </span>
+  );
+}
+
+function DiffTable({ changes, media }: { changes: DirtyChange[]; media: ProductRecord["media"] }) {
   return (
     <table className="studio-diff">
       <thead>
@@ -774,10 +798,10 @@ function DiffTable({ changes }: { changes: DirtyChange[] }) {
             <td>{c.ownerLabel}</td>
             <td>{FIELD_BY_ID[c.fieldId]?.label ?? c.fieldId}</td>
             <td>
-              <del>{c.before ?? "—"}</del>
+              <del><ChangeValue fieldId={c.fieldId} value={c.before} media={media} empty="—" /></del>
             </td>
             <td>
-              <ins>{c.after ?? "(cleared)"}</ins>
+              <ins><ChangeValue fieldId={c.fieldId} value={c.after} media={media} empty="(cleared)" /></ins>
             </td>
           </tr>
         ))}
@@ -924,16 +948,6 @@ function MediaTab({
   );
 }
 
-async function mediaCall(productId: string, body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; status?: string; demo?: boolean; target?: { url: string; resourceUrl: string; parameters: { name: string; value: string }[] } }> {
-  try {
-    const res = await fetch(`/app/products/${encodeURIComponent(productId)}/media`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return await res.json();
-  } catch {
-    return { ok: false, error: "The connection dropped. Retry; nothing will be created twice." };
-  }
-}
-
-/** Upload: stage, send the bytes straight to Shopify, then create and attach. Retries reuse the same key. */
 function MediaUpload({ productId, onDone }: { productId: string; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [alt, setAlt] = useState("");
@@ -943,20 +957,7 @@ function MediaUpload({ productId, onDone }: { productId: string; onDone: () => v
   const run = async () => {
     if (!file) return;
     setState({ phase: "working", message: "Uploading…" });
-    let resourceUrl = state.resourceUrl;
-    if (!resourceUrl) {
-      const staged = await mediaCall(productId, { intent: "stage", file: { filename: file.name, mimeType: file.type, fileSize: file.size } });
-      if (!staged.ok || !staged.target) return setState({ phase: "failed", message: staged.error ?? "Could not start the upload" });
-      if (!staged.demo) {
-        const form = new FormData();
-        for (const p of staged.target.parameters) form.append(p.name, p.value);
-        form.append("file", file);
-        const up = await fetch(staged.target.url, { method: "POST", body: form }).catch(() => null);
-        if (!up || !up.ok) return setState({ phase: "failed", message: "The upload to Shopify failed. Retry." });
-      }
-      resourceUrl = staged.target.resourceUrl;
-    }
-    const r = await mediaCall(productId, { intent: "attach", resourceUrl, filename: file.name, alt: alt || null, key });
+    const r = await uploadImage(productId, { file, alt: alt || null, key, resourceUrl: state.resourceUrl });
     if (r.ok) {
       setState({ phase: "done", message: "Image added. It counts toward readiness once Shopify finishes processing it." });
       setFile(null);
@@ -964,9 +965,7 @@ function MediaUpload({ productId, onDone }: { productId: string; onDone: () => v
       setKey(crypto.randomUUID());
       onDone();
     } else {
-      // A file Shopify could not process needs a fresh upload; anything else retries the same step.
-      const reupload = /could not process/i.test(r.error ?? "");
-      setState({ phase: "failed", message: r.error ?? "Upload failed", resourceUrl: reupload ? undefined : resourceUrl });
+      setState({ phase: "failed", message: r.error ?? "Upload failed", resourceUrl: r.resourceUrl });
     }
   };
 

@@ -4,7 +4,7 @@
 
 import { FIELD_BY_ID, FORBIDDEN_KEYS } from "./fields";
 import { moneyEquals, parseMoney } from "./validation";
-import { baselineValue, type VariantColumn, type VariantEdits } from "./variants";
+import { baselineValue, type VariantEdits, type VariantField } from "./variants";
 import type { Gid, ProductRecord, VariantRecord } from "./types";
 import { METAFIELDS_DELETE, METAFIELDS_SET, PRODUCT_UPDATE, VARIANTS_BULK_UPDATE } from "../shopify/operations";
 
@@ -40,13 +40,15 @@ export interface Conflict {
   proposed: string | null;
 }
 
-const VARIANT_COL_FIELD: Record<VariantColumn, string> = {
+const VARIANT_COL_FIELD: Record<VariantField, string> = {
   sku: "sku",
   barcode: "barcode",
   price: "price",
   category: "category",
   variant_format: "variant_format",
   display_rank: "display_rank",
+  variant_image: "variant_image",
+  gallery: "gallery",
 };
 
 function productValue(p: ProductRecord, fieldId: string): string | null {
@@ -88,7 +90,7 @@ export function collectChanges(baseline: ProductRecord, productEdits: ProductEdi
   for (const v of baseline.variants) {
     const e = variantEdits[v.id];
     if (!e) continue;
-    for (const [col, raw] of Object.entries(e) as [VariantColumn, string][]) {
+    for (const [col, raw] of Object.entries(e) as [VariantField, string][]) {
       const before = baselineValue(v, col);
       let after: string | null = raw;
       if (col === "price") {
@@ -108,7 +110,7 @@ function currentValue(current: ProductRecord, c: DirtyChange): string | null {
   if (c.ownerId === current.id) return norm(productValue(current, c.fieldId));
   const v = current.variants.find((x) => x.id === c.ownerId);
   if (!v) return null;
-  const col = (Object.keys(VARIANT_COL_FIELD) as VariantColumn[]).find((k) => VARIANT_COL_FIELD[k] === c.fieldId)!;
+  const col = (Object.keys(VARIANT_COL_FIELD) as VariantField[]).find((k) => VARIANT_COL_FIELD[k] === c.fieldId)!;
   return norm(baselineValue(v, col));
 }
 
@@ -178,7 +180,7 @@ export function planWrites(baseline: ProductRecord, changes: DirtyChange[]): Wri
   }
 
   // 3. productVariantsBulkUpdate for native variant fields, allowPartialUpdates=false.
-  const nativeVariant = changes.filter((c) => c.ownerId !== baseline.id && ["sku", "barcode", "price"].includes(c.fieldId));
+  const nativeVariant = changes.filter((c) => c.ownerId !== baseline.id && ["sku", "barcode", "price", "variant_image"].includes(c.fieldId));
   const byVariant = new Map<Gid, DirtyChange[]>();
   for (const c of nativeVariant) byVariant.set(c.ownerId, [...(byVariant.get(c.ownerId) ?? []), c]);
   const inputs = [...byVariant.entries()].map(([id, cs]) => {
@@ -186,6 +188,7 @@ export function planWrites(baseline: ProductRecord, changes: DirtyChange[]): Wri
     const input: Record<string, unknown> = { id };
     for (const c of cs) {
       if (c.fieldId === "price") input.price = c.after;
+      if (c.fieldId === "variant_image") input.mediaId = c.after;
       if (c.fieldId === "sku") input.inventoryItem = { sku: c.after ?? "" };
       if (c.fieldId === "barcode") {
         // barcodes replaces the whole set: keep secondary barcodes, swap only the primary.
@@ -221,7 +224,9 @@ export function planRestore(current: ProductRecord, committed: DirtyChange[]): {
   const skipped: DirtyChange[] = [];
   for (const c of committed) {
     const cur = currentValue(current, c);
-    if (norm(cur) === norm(c.after)) restorable.push({ ...c, before: c.after, after: c.before });
+    // Studio never leaves a variant without a photo, so adding the first one is not undone.
+    const removesMainPhoto = c.fieldId === "variant_image" && norm(c.before) === null;
+    if (norm(cur) === norm(c.after) && !removesMainPhoto) restorable.push({ ...c, before: c.after, after: c.before });
     else skipped.push(c);
   }
   // Digests must be current for compare-and-set on restore.

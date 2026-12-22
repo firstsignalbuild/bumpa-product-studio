@@ -14,7 +14,26 @@ Status: **Studio side built and tested with simulated requests. Next.js side not
 
 ## Payload (`dtcPayload`)
 
-Public allowlisted fields only: title, description, SEO, media with roles, family/brand/division, merchandising fields, safety display fields, variants (id, title, options, price, availability, image, public variant fields) and the resolved default selection (`explicit URL → preferred if available → first available by display order → sold out`). Never included: wholesale tab values, restricted fields, safety evidence, partner files, Admin tokens, metafield digests.
+Public allowlisted fields only: title, description, SEO, media with roles, family/brand/division, merchandising fields, safety display fields, variants (id, title, options, price, availability, image, photos, public variant fields) and the resolved default selection (`explicit URL → preferred if available → first available by display order → sold out`). Never included: wholesale tab values, restricted fields, safety evidence, partner files, Admin tokens, metafield digests.
+
+### Variant photos
+
+A variant has one or more photos. `photos` is the resolved list, `[{ id, url, alt }]`: the variant's native image first, then `custom.gallery` in order, without repeats, processed images only. When the shopper picks a variant, show its `photos`; if the list is empty, fall back to the product's `media`.
+
+Outside preview, build the same list from the Storefront API:
+
+```graphql
+fragment VariantPhotos on ProductVariant {
+  image { id url altText width height }
+  gallery: metafield(namespace: "custom", key: "gallery") {
+    references(first: 128) {
+      nodes { ... on MediaImage { id image { id url altText width height } } }
+    }
+  }
+}
+```
+
+Put `image` first, then the `gallery` images, and drop any gallery image whose `url` equals the main one. `gallery` is null until a variant has extra photos.
 
 ## Cache invalidation
 

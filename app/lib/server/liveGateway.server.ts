@@ -6,6 +6,7 @@ import {
   DEFINITIONS_QUERY,
   DUPLICATE_CANDIDATES_QUERY,
   PRODUCT_CREATE_DRAFT,
+  PRODUCT_MEDIA_QUERY,
   PRODUCT_QUERY,
   REFERENCE_DATA_QUERY,
 } from "../shopify/operations";
@@ -56,7 +57,8 @@ export function liveGateway(shop: string, admin: ShopifyAdminApi): StudioGateway
     async getProduct(id: Gid): Promise<ProductRecord | null> {
       // Load full paginated data: every variant, no hardcoded maximum.
       let after: string | null = null;
-      let productNode: unknown = null;
+      /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+      let productNode: any = null;
       const variants = [];
       do {
         /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
@@ -66,6 +68,15 @@ export function liveGateway(shop: string, admin: ShopifyAdminApi): StudioGateway
         variants.push(...data.product.variants.nodes.map(mapVariant));
         after = data.product.variants.pageInfo.hasNextPage ? data.product.variants.pageInfo.endCursor : null;
       } while (after);
+      // Products with many characters have more than one page of media.
+      const media = productNode.media;
+      for (let page = media.pageInfo; page.hasNextPage; ) {
+        /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+        const data: any = await must(client, PRODUCT_MEDIA_QUERY, { id, after: page.endCursor });
+        if (!data.product) return null;
+        media.nodes.push(...data.product.media.nodes);
+        page = data.product.media.pageInfo;
+      }
       return mapProduct(productNode, variants);
     },
     async listProductIds(after, first) {
