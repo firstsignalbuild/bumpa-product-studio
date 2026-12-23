@@ -45,7 +45,7 @@ Status key: **Reuse** = exists and compatible. **Reuse, differs** = exists with 
 | design theme | Variant | `custom.design_theme` | text, 6 choices | 97 | Reuse | Clickers only. Used by automated collections, so its definition cannot be edited. |
 | (do not use) | Variant | `custom.variant_group` | text | 202 | Retire | Duplicate of `custom.category`. Never read or write. |
 | collectible_number, rarity | Variant | `custom.collectible_number`, `custom.rarity` | text | | New, optional | Create only if Bumpa Built confirms it uses them. Never invent values. |
-| gallery | Variant | `custom.gallery` | list.file_reference | | New | The native variant holds one image. |
+| gallery | Variant | `custom.gallery` | list.file_reference | | New | Extra photos, in order. The native variant holds one image, which is the main photo and is not repeated here. |
 | item dimensions | Variant, product default | `custom.length`, `custom.width`, `custom.height` | dimension | | New | |
 
 ## 4. Media

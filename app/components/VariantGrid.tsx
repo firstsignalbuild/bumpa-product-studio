@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FIELD_BY_ID } from "../lib/domain/fields";
-import type { VariantRecord } from "../lib/domain/types";
+import { photoFields, variantPhotoIds } from "../lib/domain/photos";
+import type { MediaItem, VariantRecord } from "../lib/domain/types";
 import {
   baselineValue,
   displayOrder,
@@ -11,9 +12,11 @@ import {
   ranksFromOrder,
   type VariantColumn,
   type VariantEdits,
+  type VariantField,
   type PastePreflight,
 } from "../lib/domain/variants";
 import type { FieldError } from "../lib/domain/validation";
+import { VariantPhotosDialog } from "./VariantPhotosDialog";
 
 export interface VariantGridProps {
   variants: VariantRecord[];
@@ -25,7 +28,12 @@ export interface VariantGridProps {
   rankProvisioned: boolean;
   errors: FieldError[];
   duplicateRows: Map<string, string>;
-  galleryCounts: Record<string, number>;
+  productId: string;
+  media: MediaItem[];
+  canPhotos: boolean;
+  galleryProvisioned: boolean;
+  /** Product media changed (an upload finished), so the page data needs a refresh. */
+  onMediaChanged: () => void;
   focusVariantId?: string | null;
 }
 
@@ -45,6 +53,12 @@ export function VariantGrid(props: VariantGridProps) {
   const [fillValue, setFillValue] = useState("");
   const [view, setView] = useState<"grid" | "cards">("grid");
   const [paste, setPaste] = useState<{ text: string; col: VariantColumn; result?: { next: VariantEdits; preflight: PastePreflight } } | null>(null);
+  const [photosFor, setPhotosFor] = useState<string | null>(null);
+  // Uploads finish later, so they must build on the edits at that moment.
+  const latestEdits = useRef(edits);
+  useEffect(() => {
+    latestEdits.current = edits;
+  }, [edits]);
   const dragId = useRef<string | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -64,7 +78,22 @@ export function VariantGrid(props: VariantGridProps) {
   const editable = (col: VariantColumn) => (col === "sku" || col === "barcode" ? canSku : col === "price" ? canPrice : true);
   const value = (v: VariantRecord, col: VariantColumn) => edits[v.id]?.[col] ?? baselineValue(v, col);
   const setCell = (id: string, col: VariantColumn, val: string) => onEdits({ ...edits, [id]: { ...(edits[id] ?? {}), [col]: val } });
-  const isDirty = (v: VariantRecord, col: VariantColumn) => col in (edits[v.id] ?? {}) && value(v, col) !== baselineValue(v, col);
+  const isDirty = (v: VariantRecord, col: VariantField) => col in (edits[v.id] ?? {}) && (edits[v.id]?.[col] ?? "") !== baselineValue(v, col);
+
+  const mediaById = useMemo(() => new Map(props.media.map((m) => [m.id, m])), [props.media]);
+  const photosOf = (v: VariantRecord, from: VariantEdits = edits) =>
+    variantPhotoIds(from[v.id]?.variant_image ?? v.mediaId, from[v.id]?.gallery ?? v.metafields.gallery);
+  const thumbOf = (v: VariantRecord) => {
+    const main = photosOf(v)[0];
+    return main === v.mediaId ? v.imageUrl : (mediaById.get(main)?.url ?? null);
+  };
+  const updatePhotos = (v: VariantRecord, update: (photos: string[]) => string[]) => {
+    const now = latestEdits.current;
+    const next = { ...now, [v.id]: { ...(now[v.id] ?? {}), ...photoFields(update(photosOf(v, now))) } };
+    latestEdits.current = next;
+    onEdits(next);
+  };
+  const photosVariant = variants.find((v) => v.id === photosFor);
 
   const reorder = (order: string[]) => onEdits(ranksFromOrder(order, edits));
   const currentOrder = ordered.map((v) => v.id);
@@ -96,7 +125,7 @@ export function VariantGrid(props: VariantGridProps) {
 
   const dirtyCount = Object.keys(edits).filter((id) => {
     const v = variants.find((x) => x.id === id);
-    return v && (Object.keys(edits[id]) as VariantColumn[]).some((c) => isDirty(v, c));
+    return v && (Object.keys(edits[id]) as VariantField[]).some((c) => isDirty(v, c));
   }).length;
 
   return (
@@ -172,11 +201,12 @@ export function VariantGrid(props: VariantGridProps) {
                 setSelected(n);
               }}
             >
-              {v.imageUrl ? <img src={v.imageUrl} alt="" width={64} height={64} /> : <span className="studio-thumb" aria-hidden="true">{v.title.slice(0, 1)}</span>}
+              {thumbOf(v) ? <img src={thumbOf(v)!} alt="" width={64} height={64} /> : <span className="studio-thumb" aria-hidden="true">{v.title.slice(0, 1)}</span>}
               <div>{v.title}</div>
               <div className="studio-muted">{value(v, "category") || "No series"}</div>
               <div>{v.availableForSale ? "Available" : "Sold out"}</div>
-              {!v.mediaId && <div className="studio-err">Missing thumbnail</div>}
+              {photosOf(v).length > 1 && <div className="studio-muted">{photosOf(v).length} photos</div>}
+              {!photosOf(v).length && <div className="studio-err">Missing thumbnail</div>}
             </button>
           ))}
         </div>
@@ -206,7 +236,7 @@ export function VariantGrid(props: VariantGridProps) {
                 ))}
                 <th scope="col">Availability</th>
                 <th scope="col">Inventory</th>
-                <th scope="col">Gallery</th>
+                <th scope="col">Photos</th>
                 <th scope="col">Rank</th>
                 <th scope="col">Order</th>
                 <th scope="col">Issues</th>
@@ -245,7 +275,7 @@ export function VariantGrid(props: VariantGridProps) {
                       />
                     </td>
                     <td className="pin pin-1">
-                      {v.imageUrl ? <img className="studio-thumb" src={v.imageUrl} alt="" /> : <span className="studio-thumb" aria-label={v.mediaId ? "Image (preview unavailable in demo)" : "Missing thumbnail"}>{v.mediaId ? v.title.slice(0, 1) : "!"}</span>}
+                      {thumbOf(v) ? <img className="studio-thumb" src={thumbOf(v)!} alt="" /> : <span className="studio-thumb" aria-label={photosOf(v).length ? "Image (preview unavailable)" : "Missing thumbnail"}>{photosOf(v).length ? v.title.slice(0, 1) : "!"}</span>}
                     </td>
                     <th className="pin pin-2" scope="row">
                       {v.title}
@@ -287,7 +317,12 @@ export function VariantGrid(props: VariantGridProps) {
                     <td>
                       <span title="Inventory is read-only here. Adjust it in Shopify.">{v.inventoryQuantity ?? "—"}</span>
                     </td>
-                    <td>{props.galleryCounts[v.id] ?? (v.mediaId ? 1 : 0)}</td>
+                    <td className={isDirty(v, "variant_image") || isDirty(v, "gallery") ? "dirty" : undefined}>
+                      <button type="button" aria-label={`Photos for ${v.title}: ${photosOf(v).length}`} onClick={() => setPhotosFor(v.id)}>
+                        {photosOf(v).length || "Add"}
+                        {photosOf(v).length ? (photosOf(v).length === 1 ? " photo" : " photos") : " photos"}
+                      </button>
+                    </td>
                     <td>{value(v, "display_rank") || <span className="studio-muted">—</span>}</td>
                     <td>
                       <button type="button" aria-label={`Move ${v.title} up`} disabled={filtered || i === 0} onClick={() => reorder(moveRow(currentOrder, v.id, -1))}>
@@ -304,6 +339,22 @@ export function VariantGrid(props: VariantGridProps) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {photosVariant && (
+        <VariantPhotosDialog
+          key={photosVariant.id}
+          productId={props.productId}
+          variant={photosVariant}
+          photos={photosOf(photosVariant)}
+          media={props.media}
+          usedBy={new Map(variants.filter((v) => v.id !== photosVariant.id).flatMap((v) => photosOf(v).map((id) => [id, v.title] as const)))}
+          canEdit={props.canPhotos}
+          galleryProvisioned={props.galleryProvisioned}
+          onChange={(update) => updatePhotos(photosVariant, update)}
+          onMediaChanged={props.onMediaChanged}
+          onClose={() => setPhotosFor(null)}
+        />
       )}
 
       {paste?.result && (

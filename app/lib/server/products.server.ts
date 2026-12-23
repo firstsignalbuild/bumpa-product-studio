@@ -9,6 +9,7 @@ import { FIELD_BY_ID, FIELDS, type FieldDef } from "../domain/fields";
 import type { Capability } from "../domain/roles";
 import { detectConflicts, liveImpact, planRestore, planWrites, type Conflict, type DirtyChange, type WriteStep } from "../domain/writePlan";
 import { parseMoney, sanitizeRichText, validateBarcode, validateChoice, validateSku, validateWholesalePacks, type FieldError } from "../domain/validation";
+import { validateGallery, validateMainPhoto } from "../domain/photos";
 import { validatePreferredVariant } from "../domain/variants";
 import type { Gid, ProductRecord } from "../domain/types";
 import { audit } from "./audit.server";
@@ -100,6 +101,7 @@ export function validateChanges(product: ProductRecord, changes: DirtyChange[], 
     if (v === null) {
       if (c.fieldId === "title") err("Title is required");
       if (c.fieldId === "price") err("Price is required");
+      if (c.fieldId === "variant_image") err(validateMainPhoto(product.media, null)!);
       continue;
     }
     if (c.fieldId === "price") {
@@ -111,6 +113,12 @@ export function validateChanges(product: ProductRecord, changes: DirtyChange[], 
     } else if (c.fieldId === "sku") {
       const s = validateSku(v);
       if (!s.ok) err(s.error);
+    } else if (c.fieldId === "variant_image") {
+      const e = validateMainPhoto(product.media, v);
+      if (e) err(e);
+    } else if (c.fieldId === "gallery") {
+      const e = validateGallery(product.media, v, product.variants.find((x) => x.id === c.ownerId)?.metafields.gallery);
+      if (e) err(e);
     }
     const choiceErr = validateChoice(v, f.choices, f.label);
     if (choiceErr) err(choiceErr);

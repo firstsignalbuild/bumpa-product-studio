@@ -3,6 +3,7 @@
 import prisma from "../../db.server";
 import { FIELDS, publicAllowlist } from "../domain/fields";
 import { checkExchange, newCode, hashCode, verifySignedRequest, PREVIEW_CODE_TTL_MS, PREVIEW_SESSION_TTL_MS } from "../domain/preview";
+import { variantPhotos } from "../domain/photos";
 import { resolveField } from "../domain/templates";
 import { displayOrder, resolveSelection } from "../domain/variants";
 import type { Channel, FamilyRecord, Gid, ProductRecord } from "../domain/types";
@@ -43,6 +44,7 @@ export function dtcPayload(p: ProductRecord, family: FamilyRecord | undefined, o
       price: v.price,
       availableForSale: v.availableForSale,
       image: v.imageUrl,
+      photos: variantPhotos(p, v).map((m) => ({ id: m.id, url: m.url, alt: m.alt })),
       fields: Object.fromEntries(variantAllow.map((k) => [k, v.metafields[k] ?? null])),
     })),
     selection,

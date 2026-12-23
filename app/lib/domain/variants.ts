@@ -3,15 +3,19 @@
 
 import { FIELD_BY_ID } from "./fields";
 import { normalizeSku, parseMoney, validateBarcode, validateChoice, validateSku, type FieldError } from "./validation";
+import { parseGallery, serializeGallery } from "./photos";
 import type { CatalogContext, Gid, VariantRecord } from "./types";
 
-/** Editable variant columns. */
+/** Editable grid columns, in spreadsheet paste order. */
 export type VariantColumn = "sku" | "barcode" | "price" | "category" | "variant_format" | "display_rank";
 export const VARIANT_COLUMNS: VariantColumn[] = ["sku", "barcode", "price", "category", "variant_format", "display_rank"];
 
-export type VariantEdits = Record<Gid, Partial<Record<VariantColumn, string>>>;
+/** Everything editable on a variant. Photos have their own editor and never take part in paste or fill. */
+export type VariantField = VariantColumn | "variant_image" | "gallery";
 
-export function baselineValue(v: VariantRecord, col: VariantColumn): string {
+export type VariantEdits = Record<Gid, Partial<Record<VariantField, string>>>;
+
+export function baselineValue(v: VariantRecord, col: VariantField): string {
   switch (col) {
     case "sku":
       return v.sku ?? "";
@@ -21,6 +25,10 @@ export function baselineValue(v: VariantRecord, col: VariantColumn): string {
       return v.price;
     case "display_rank":
       return v.metafields.display_rank ?? "";
+    case "variant_image":
+      return v.mediaId ?? "";
+    case "gallery":
+      return serializeGallery(parseGallery(v.metafields.gallery));
     default:
       return v.metafields[col] ?? "";
   }

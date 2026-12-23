@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { variantPhotos } from "../lib/domain/photos";
 import type { ProductRecord } from "../lib/domain/types";
 import { displayOrder, resolveSelection, seriesGroups } from "../lib/domain/variants";
 
@@ -28,6 +29,11 @@ export function PreviewPanel({
   const p = source === "unsaved" ? draft : saved;
   const selection = useMemo(() => resolveSelection(p.variants, p.metafields.preferred_variant ?? null, explicit), [p, explicit]);
   const selected = p.variants.find((v) => v.id === selection.variantId) ?? null;
+  const photos = selected ? variantPhotos(p, selected) : [];
+  const [photoId, setPhotoId] = useState<string | null>(null);
+  // A photo picked on one character does not carry over to the next.
+  const photo = photos.find((m) => m.id === photoId) ?? photos[0];
+  const mainUrl = photo?.url ?? selected?.imageUrl;
   const groups = seriesGroups(p.variants);
   const purchasable = selection.kind === "variant" ? !!selected?.availableForSale : false;
 
@@ -65,8 +71,19 @@ export function PreviewPanel({
       <div style={{ overflowX: "auto" }}>
         <div className="studio-preview-frame" style={{ width, margin: "0 auto", padding: 16 }} aria-label={`Preview at ${width} pixels`}>
           <div style={{ display: width === 1440 ? "grid" : "block", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
-            <div aria-label="Gallery" style={{ background: "#f3f0ff", borderRadius: 12, aspectRatio: "1", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48 }}>
-              {selected?.imageUrl ? <img src={selected.imageUrl} alt={selected.title} style={{ maxWidth: "100%" }} /> : (selected?.title ?? p.title).slice(0, 1)}
+            <div aria-label="Gallery">
+              <div style={{ background: "#f3f0ff", borderRadius: 12, aspectRatio: "1", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 48 }}>
+                {mainUrl ? <img src={mainUrl} alt={photo?.alt ?? selected?.title ?? ""} style={{ maxWidth: "100%", maxHeight: "100%" }} /> : (selected?.title ?? p.title).slice(0, 1)}
+              </div>
+              {photos.length > 1 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                  {photos.map((m, i) => (
+                    <button key={m.id} type="button" className="studio-photo-pick" aria-label={`Show photo ${i + 1} of ${photos.length}`} aria-pressed={m.id === photo?.id} onClick={() => setPhotoId(m.id)}>
+                      {m.url ? <img className="studio-thumb" src={m.url} alt="" /> : <span className="studio-thumb">{i + 1}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
               <h2 style={{ margin: "8px 0 0" }}>{p.title}</h2>
